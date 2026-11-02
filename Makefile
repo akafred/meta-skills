@@ -25,8 +25,8 @@ add: ## Add a sub-repo: FOLDER=<owner>-<repo> URL=https://github.com/<owner>/<re
 	@n=$$(find $(FOLDER) -name SKILL.md 2>/dev/null | wc -l | tr -d ' '); \
 	  echo "✓ added '$(FOLDER)' — discovered $$n skill(s). Running security scan..."; \
 	  [ "$$n" -gt 0 ] || echo "⚠ no SKILL.md found — check the repo's layout, then 'make list'."
-	@if [ -f "$(FOLDER)/.claude-plugin/marketplace.json" ]; then echo "ℹ ships a Claude Code plugin marketplace — see 'make list-plugins'"; \
-	  elif [ -f "$(FOLDER)/.claude-plugin/plugin.json" ]; then echo "ℹ contains a Claude Code plugin — see 'make list-plugins'"; fi
+	@if [ -f "$(FOLDER)/.claude-plugin/marketplace.json" ]; then echo "ℹ ships a plugin marketplace — see 'make list-plugins'"; \
+	  elif [ -f "$(FOLDER)/.claude-plugin/plugin.json" ]; then echo "ℹ contains a plugin — see 'make list-plugins'"; fi
 	@make snyk
 
 status: ## Git status across all repos
@@ -77,14 +77,17 @@ install-skills: ## Install skills (SKILLS="name..."|all, else interactive; TARGE
 uninstall-skills: ## Uninstall skills (SKILLS="name..."|all, else interactive; TARGET=/path/to/repo, prompts when omitted)
 	@bin/install-skills.sh --uninstall $(if $(TARGET),--target $(TARGET)) $(SKILLS)
 
-list-plugins: ## List Claude Code plugins across sub-repos (with their marketplaces)
+list-plugins: ## List plugins across sub-repos (with their marketplaces; shared Claude/Copilot catalog)
 	@bin/plugins.sh list
 
-install-plugins: ## Install plugins via Claude Code (interactive; PLUGINS="name..." TARGET=/path SCOPE=local|project|user SOURCE=origin|local)
-	@bin/install-plugins.sh $(if $(TARGET),--target $(TARGET)) $(if $(SCOPE),--scope $(SCOPE)) $(if $(SOURCE),--source $(SOURCE)) $(PLUGINS)
+install-plugins: ## Install plugins (AGENT=claude|copilot, default claude; PLUGINS="name..."|all, else interactive; TARGET=/path prompts when omitted; SCOPE=local|project|user, default local; SOURCE=origin|local)
+	@bin/install-plugins.sh $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)") $(if $(SOURCE),--source "$(SOURCE)") $(PLUGINS)
 
-list-installed-plugins: ## List plugins enabled in a repo (TARGET=/path/to/repo; default this repo)
-	@bin/install-plugins.sh --list $(if $(TARGET),--target $(TARGET))
+list-installed-plugins: ## List repo plugin declarations (AGENT=claude|copilot, default claude; TARGET=/path prompts when omitted; SCOPE=user lists global installs)
+	@bin/install-plugins.sh --list $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)")
 
-uninstall-plugins: ## Uninstall plugins (interactive; PLUGINS="name..."|all TARGET=/path SCOPE=local|project|user)
-	@bin/install-plugins.sh --uninstall $(if $(TARGET),--target $(TARGET)) $(if $(SCOPE),--scope $(SCOPE)) $(PLUGINS)
+uninstall-plugins: ## Uninstall/disable plugins (AGENT=claude|copilot, default claude; PLUGINS="name..."|all, else interactive; TARGET=/path prompts when omitted; SCOPE=local|project|user, default local)
+	@bin/install-plugins.sh --uninstall $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)") $(PLUGINS)
+
+test-plugins: ## Run plugin installer regression tests (no network or real installs)
+	@node --test tests/install-plugins.test.cjs

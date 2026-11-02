@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installs Claude Code plugins discovered across every sub-repo listed in this
-# meta-repo's .meta, using the claude CLI (Claude Code only — no other agent
-# properly supports plugins).
+# Installs/configures plugins discovered across every sub-repo listed in .meta
+# for Claude Code (default) or GitHub Copilot CLI.
 #
 # Sub-repos with .claude-plugin/marketplace.json are registered as marketplaces
 # themselves; sub-repos with only .claude-plugin/plugin.json are served by a
@@ -11,48 +10,62 @@ set -euo pipefail
 # (.claude-plugin/marketplace.json, gitignored).
 #
 # Usage:
-#   ./install-plugins.sh [--target DIR] [--scope SCOPE] [--source MODE] \
+#   ./install-plugins.sh [--agent AGENT] [--target DIR] [--scope SCOPE] [--source MODE] \
 #                        [--list | --uninstall] [PLUGIN...]
 #
-#   --target DIR, -t DIR   Repo to install into / list / uninstall from
-#                          (default: this meta-repo).
+#   --agent AGENT         claude (default) or copilot.
+#   --target DIR, -t DIR   Repo to install into / list / uninstall from. Omit it
+#                          and you are prompted for the path, with this meta-repo
+#                          offered as the default (except Copilot user scope).
 #   --scope SCOPE, -s ...  Where enablement is recorded in the target:
 #                          local (default, .claude/settings.local.json),
 #                          project (.claude/settings.json, committed), or
 #                          user (~/.claude/settings.json, global).
+#                          Copilot local/project use .github/copilot/settings*.json
+#                          for repo-only auto-install; user uses its global CLI.
 #   --source MODE          Where marketplaces/plugins are installed from:
 #                          origin (default, the repo's upstream URL from .meta)
 #                          or local (the clone under this meta-repo).
-#   --list, -l             Show plugins enabled in the target's settings files.
-#   --uninstall, -u        Uninstall the selected plugins from the target.
+#   --list, -l             Show repo declarations; --scope user lists global installs.
+#   --uninstall, -u        Uninstall plugins (Copilot local/project: disable in repo).
 #   PLUGIN...              Plugin name(s) or name@marketplace, or 'all'.
 #                          Omit for an interactive picker.
 #
 # Examples:
-#   ./install-plugins.sh                                # interactive, into this meta-repo
-#   ./install-plugins.sh superpowers                    # one plugin, into this meta-repo
+#   ./install-plugins.sh                                # prompts for target and plugin
+#   ./install-plugins.sh superpowers                    # prompts for target
 #   ./install-plugins.sh --target ~/code/app all        # everything, into ~/code/app
 #   ./install-plugins.sh -t ~/code/app --source local superpowers
 #   ./install-plugins.sh --list -t ~/code/app           # what's enabled in ~/code/app
 #   ./install-plugins.sh -u -t ~/code/app superpowers   # uninstall one plugin
+#   ./install-plugins.sh --agent copilot -t ~/code/app ponytail
+#   ./install-plugins.sh --agent copilot --scope user ponytail
 #
 # Source of truth is .meta; sub-repos must already be cloned
 # (e.g. via `meta git clone` / `meta git update`).
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 meta_file="$repo_root/.meta"
-project_dir="$repo_root"
+project_dir=""
+target_explicit=0
 synth_market="meta-skills"
 
 mode="install"
+agent="claude"
 scope="local"
 source_mode="origin"
 selection_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --agent)
+      [[ $# -ge 2 ]] || { echo "$1 requires an argument (claude|copilot)" >&2; exit 1; }
+      agent="$2"
+      shift 2
+      ;;
     -t|--target)
       [[ $# -ge 2 ]] || { echo "$1 requires a directory argument" >&2; exit 1; }
       project_dir="$2"
+      target_explicit=1
       shift 2
       ;;
     -s|--scope)
@@ -88,17 +101,52 @@ if [[ ! -f "$meta_file" ]]; then
   echo "No .meta file at $meta_file (run this from a meta-repo root)" >&2
   exit 1
 fi
-if [[ ! -d "$project_dir" ]]; then
-  echo "Target directory does not exist: $project_dir" >&2
-  exit 1
-fi
-project_dir="$(cd "$project_dir" && pwd)"
+
+case "$agent" in claude|copilot) ;; *)
+  echo "Invalid --agent '$agent' (use claude or copilot)" >&2; exit 1 ;;
+esac
 case "$scope" in local|project|user) ;; *)
   echo "Invalid --scope '$scope' (use local, project, or user)" >&2; exit 1 ;;
 esac
 case "$source_mode" in origin|local) ;; *)
   echo "Invalid --source '$source_mode' (use origin or local)" >&2; exit 1 ;;
 esac
+
+if [[ "$target_explicit" -eq 0 ]]; then
+  if [[ "$agent" == "copilot" && "$scope" == "user" ]]; then
+    project_dir="$repo_root"
+  else
+    project_dir="$("$repo_root/bin/select-target.sh" "$repo_root")"
+  fi
+fi
+if [[ ! -d "$project_dir" ]]; then
+  echo "Target directory does not exist: $project_dir" >&2
+  exit 1
+fi
+project_dir="$(cd "$project_dir" && pwd)"
+
+if [[ "$agent" == "claude" || "$scope" == "user" ]]; then
+  if [[ "$mode" != "list" || "$scope" == "user" ]]; then
+    if ! command -v "$agent" >/dev/null 2>&1; then
+      echo "✗ $agent CLI required for $agent plugin $mode (scope: $scope)" >&2
+      exit 1
+    fi
+  fi
+fi
+
+if [[ "$agent" == "copilot" && "$scope" == "user" ]]; then
+  echo "Copilot user scope is global; TARGET does not restrict installation or removal."
+fi
+
+if [[ "$mode" == "list" && "$scope" == "user" ]]; then
+  (cd "$project_dir" && "$agent" plugin list)
+  exit 0
+fi
+
+if [[ "$agent" == "copilot" && "$mode" == "list" ]]; then
+  node "$repo_root/bin/copilot-plugin-settings.cjs" list "$project_dir" "$scope"
+  exit 0
+fi
 
 # --list: read enabledPlugins straight from the target's settings files
 # (no claude CLI needed).
@@ -125,17 +173,10 @@ if [[ "$mode" == "list" ]]; then
   exit 0
 fi
 
-# Install/uninstall need the claude CLI; the settings edits and marketplace
-# registry are its domain.
-if ! command -v claude >/dev/null 2>&1; then
-  echo "✗ claude CLI required — plugin install only works with Claude Code installed" >&2
-  exit 1
-fi
-
 # Plugin enablement is written to <target>/.claude/settings*.json. If .claude
 # itself is a symlink (some manual cross-tool setups), those writes would land
 # in whatever it points at — refuse rather than scribble elsewhere.
-if [[ -L "$project_dir/.claude" ]]; then
+if [[ "$agent" == "claude" && -L "$project_dir/.claude" ]]; then
   echo "✗ $project_dir/.claude is a symlink — plugin settings would be written through it into another directory. Make it a real directory first." >&2
   exit 1
 fi
@@ -211,7 +252,7 @@ for i in "${!projects[@]}"; do
 done
 
 if [[ ${#pnames[@]} -eq 0 ]]; then
-  echo "No Claude Code plugins found across sub-repos (looked for .claude-plugin/)." >&2
+  echo "No plugins found across sub-repos (looked for .claude-plugin/)." >&2
   exit 1
 fi
 
@@ -288,26 +329,42 @@ if [[ ${#chosen_idx[@]} -eq 0 ]]; then
   exit 0
 fi
 
+run_plugin_action() {
+  if [[ "$agent" == "claude" ]]; then
+    (cd "$project_dir" && "$agent" plugin "$1" "$2" --scope "$scope")
+  else
+    (cd "$project_dir" && "$agent" plugin "$1" "$2")
+  fi
+}
+
 if [[ "$mode" == "uninstall" ]]; then
+  if [[ "$agent" == "copilot" && "$scope" != "user" ]]; then
+    ids=()
+    for index in "${chosen_idx[@]}"; do ids+=("${pids[$index]}"); done
+    node "$repo_root/bin/copilot-plugin-settings.cjs" uninstall "$project_dir" "$scope" "${ids[@]}"
+    exit 0
+  fi
   removed_any=0
+  failed=0
   markets_hint=""
   for index in "${chosen_idx[@]}"; do
     id="${pids[$index]}"
-    if (cd "$project_dir" && claude plugin uninstall "$id" --scope "$scope"); then
+    if run_plugin_action uninstall "$id"; then
       removed_any=1
       m="${pmarkets[$index]}"
       case " $markets_hint " in *" $m "*) ;; *) markets_hint="$markets_hint $m" ;; esac
     else
-      echo "Not installed (or uninstall failed): $id"
+      echo "Uninstall failed: $id ($agent, scope: $scope)" >&2
+      failed=1
     fi
   done
   if [[ "$removed_any" -eq 1 ]]; then
     echo "ℹ marketplaces stay registered (other repos may use them) — remove with:"
-    for m in $markets_hint; do echo "    claude plugin marketplace remove $m"; done
+    for m in $markets_hint; do echo "    $agent plugin marketplace remove $m"; done
   else
     echo "Nothing to uninstall."
   fi
-  exit 0
+  exit "$failed"
 fi
 
 # Regenerate the synthesized marketplace when a selected plugin needs it, so
@@ -315,6 +372,9 @@ fi
 needs_synth=0
 for index in "${chosen_idx[@]}"; do
   if [[ "${pmarkets[$index]}" == "$synth_market" ]]; then needs_synth=1; fi
+  if [[ "$source_mode" == "local" && "${pstypes[$index]}" == "github" ]]; then
+    echo "ℹ ${pids[$index]}: its marketplace entry pins a GitHub source, so plugin content comes from GitHub, not the local clone."
+  fi
 done
 if [[ "$needs_synth" -eq 1 ]]; then
   node -e '
@@ -346,12 +406,34 @@ if [[ "$needs_synth" -eq 1 ]]; then
   echo "Generated synthesized marketplace: .claude-plugin/marketplace.json (--source $source_mode)"
 fi
 
+marketplace_source() {
+  local mname="$1" folder="$2" src
+  if [[ "$mname" == "$synth_market" ]]; then
+    src="$repo_root"
+  elif [[ "$source_mode" == "local" ]]; then
+    src="$repo_root/$folder"
+  else
+    src="$(github_shorthand "$(url_of "$folder")")"
+    [[ -n "$src" ]] || src="$(url_of "$folder")"
+  fi
+  printf '%s\n' "$src"
+}
+
+if [[ "$agent" == "copilot" && "$scope" != "user" ]]; then
+  settings_args=()
+  for index in "${chosen_idx[@]}"; do
+    settings_args+=("${pids[$index]}" "$(marketplace_source "${pmarkets[$index]}" "${prepos[$index]}")")
+  done
+  node "$repo_root/bin/copilot-plugin-settings.cjs" install "$project_dir" "$scope" "${settings_args[@]}"
+  exit 0
+fi
+
 # Registered marketplace names, fetched once.
 registered=""
-registered="$(claude plugin marketplace list --json 2>/dev/null | node -e '
+registered="$("$agent" plugin marketplace list --json | node -e '
   let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
-    try{for(const m of JSON.parse(d))console.log(m.name)}catch{}
-  })' || true)"
+    for(const m of JSON.parse(d))console.log(m.name);
+  })')"
 
 is_registered() {
   local name="$1" line
@@ -368,21 +450,14 @@ ensure_marketplace() {
   if is_registered "$mname"; then
     if [[ "$mname" == "$synth_market" && "$needs_synth" -eq 1 ]]; then
       # Pick up the regenerated marketplace.json.
-      claude plugin marketplace update "$mname"
+      "$agent" plugin marketplace update "$mname"
     fi
-    echo "Marketplace already registered: $mname (to change its source: claude plugin marketplace remove $mname, then re-run)"
+    echo "Marketplace already registered: $mname (to change its source: $agent plugin marketplace remove $mname, then re-run)"
     return
   fi
-  if [[ "$mname" == "$synth_market" ]]; then
-    src="$repo_root"
-  elif [[ "$source_mode" == "local" ]]; then
-    src="$repo_root/$folder"
-  else
-    src="$(github_shorthand "$(url_of "$folder")")"
-    [[ -n "$src" ]] || src="$(url_of "$folder")"
-  fi
+  src="$(marketplace_source "$mname" "$folder")"
   echo "→ registering marketplace '$mname' from $src"
-  claude plugin marketplace add "$src"
+  "$agent" plugin marketplace add "$src"
 }
 
 seen_markets=""
@@ -396,8 +471,5 @@ done
 for index in "${chosen_idx[@]}"; do
   id="${pids[$index]}"
   echo "→ installing $id (scope: $scope) into $project_dir"
-  (cd "$project_dir" && claude plugin install "$id" --scope "$scope")
-  if [[ "$source_mode" == "local" && "${pstypes[$index]}" == "github" ]]; then
-    echo "ℹ $id: its marketplace entry pins a GitHub source, so the plugin content was fetched from GitHub (into ~/.claude/plugins/cache), not from the local clone."
-  fi
+  run_plugin_action install "$id"
 done

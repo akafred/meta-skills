@@ -91,33 +91,50 @@ make uninstall-skills SKILLS=meta-repo               # remove one skill, prompts
 make uninstall-skills TARGET=~/code/app SKILLS=all   # remove everything, from another repo
 ```
 
-## Install plugins (Claude Code only)
+## Install plugins (Claude Code and Copilot CLI)
 
-Some sub-repos are also **Claude Code plugins** — beyond skills they ship slash commands, subagents, and hooks, declared in a `.claude-plugin/` directory. Plugins install through Claude Code's own plugin system (no other agent properly supports plugins), which runs alongside the skill symlinks: the same repo's skills stay individually symlinkable via `make install-skills`, and installing it as a plugin is an independent, additional option.
+Some sub-repos also ship **plugins** — bundles of skills, slash commands, agents, hooks, and integrations declared in a `.claude-plugin/` directory. Both Claude Code and Copilot CLI recognize this legacy plugin/marketplace layout. Choose the backend with `AGENT=claude|copilot` (default: `claude`). Plugins run alongside skill symlinks: the same repo's skills stay individually symlinkable via `make install-skills`, and installing a plugin is an independent, additional option.
 
 ```bash
 make list-plugins                                    # what's available, and from which marketplace
-make install-plugins                                 # interactive picker, into this meta-repo
+make install-plugins                                 # prompts for target, then interactive picker
 make install-plugins PLUGINS=superpowers TARGET=~/code/app
 make list-installed-plugins TARGET=~/code/app        # what's enabled in a repo
 make uninstall-plugins PLUGINS=all TARGET=~/code/app
+
+make install-plugins AGENT=copilot PLUGINS=ponytail@ponytail TARGET=~/code/app
+make list-installed-plugins AGENT=copilot TARGET=~/code/app
+make uninstall-plugins AGENT=copilot PLUGINS=ponytail TARGET=~/code/app
+make install-plugins AGENT=copilot SCOPE=user PLUGINS=ponytail  # global, no target needed
 ```
 
-Requires the `claude` CLI (only for install/uninstall — the two list targets work without it).
+Claude install/uninstall requires the `claude` CLI. Copilot **local/project** operations write declarative settings without requiring the CLI; Copilot **user** operations use the `copilot` CLI. The catalog and repo-declaration listings work without either CLI; `SCOPE=user` listings require the selected CLI.
+
+Plugin compatibility is component-specific: installing a Claude plugin in Copilot does not translate Claude-specific hooks or agent behavior. In particular, Ponytail ships Claude/Codex-style lifecycle hooks; do not assume its always-on activation works unchanged in Copilot.
 
 ### Where plugins install from (`SOURCE=`)
 
 By default (`SOURCE=origin`) plugins install from their **upstream repo** — the URL recorded in `.meta` — so they track the original source like a normal plugin install would; the local clones remain your browsing/searching catalog. `SOURCE=local` instead registers the local clone as the marketplace, so installs come from what's on your disk (useful offline, or when developing a plugin). One caveat the tooling flags at install time: a marketplace entry that itself pins a GitHub source (addyosmani's does) is fetched from GitHub even in local mode.
 
-Sub-repos that ship their own `.claude-plugin/marketplace.json` are registered as marketplaces directly. For plugin-only repos (a `plugin.json` but no marketplace), a **synthesized marketplace** named `meta-skills` is generated at this repo's root (`.claude-plugin/marketplace.json`, gitignored, regenerated on each install) so they're installable the same way. Marketplace registrations are recorded in your user settings and are never removed automatically — `make uninstall-plugins` prints the `claude plugin marketplace remove` commands if you want them gone.
+Sub-repos that ship their own `.claude-plugin/marketplace.json` supply their marketplaces directly. For plugin-only repos (a `plugin.json` but no marketplace), a **synthesized marketplace** named `meta-skills` is generated at this repo's root (`.claude-plugin/marketplace.json`, gitignored, regenerated on each install) so they're installable the same way.
+
+Claude and Copilot user-scope operations register marketplaces globally and never remove them automatically — `make uninstall-plugins` prints the selected CLI's `plugin marketplace remove` commands if you want them gone. Copilot local/project operations instead record marketplaces in that scope's `extraKnownMarketplaces`, leaving the global registry untouched. Existing registrations/configurations are not repointed automatically; the command tells you how to change their source.
 
 ### Where plugins get enabled (`SCOPE=`)
 
-Plugin content is cached under `~/.claude/plugins/`; what's per-repo is the **enablement**, written to the target's settings per `SCOPE=`:
+`SCOPE=local` is the default for both backends:
 
-- `local` (default) → `<target>/.claude/settings.local.json` — personal, typically gitignored
-- `project` → `<target>/.claude/settings.json` — committed, shared with your team
-- `user` → `~/.claude/settings.json` — enabled globally, in every repo
+| Scope | Claude Code | Copilot CLI |
+| --- | --- | --- |
+| `local` | `<target>/.claude/settings.local.json` | `<target>/.github/copilot/settings.local.json` |
+| `project` | `<target>/.claude/settings.json` | `<target>/.github/copilot/settings.json` |
+| `user` | Global enablement via `claude plugin` | Global install/removal via `copilot plugin` |
+
+Local settings are personal: keep them out of version control (add `.github/copilot/settings.local.json` to the target's `.gitignore` if needed). Project settings are committed and shared. User-scope installations are global; **`TARGET` does not limit their activation to that repo**.
+
+Claude installs content through its CLI into `~/.claude/plugins/`. Copilot local/project installation writes `enabledPlugins` and `extraKnownMarketplaces` in the selected settings file; **start/restart Copilot in the trusted target repo** to auto-install and load those plugins. Plugins enabled only through repo settings remain disabled outside that repo. The settings writer preserves unrelated values and accepts JSONC, but rewrites the file as formatted JSON without comments.
+
+`make list-installed-plugins` lists declarations in both project and local settings, including disabled entries, not live runtime state. Use `SCOPE=user` to list global installations through the selected CLI. Copilot local/project uninstall writes `false` to that scope's `enabledPlugins` to override inherited enablement; it keeps marketplace settings and shared caches, so other repos are unaffected. `SCOPE=user` uninstall removes the global installation.
 
 ## Common operations
 
@@ -139,9 +156,10 @@ Plugin content is cached under `~/.claude/plugins/`; what's per-repo is the **en
 | `make install-skills` | Symlink skills into a repo (see above) |
 | `make list-installed` | List skills installed in a repo, and where each link points |
 | `make uninstall-skills` | Remove skill links from a repo (see above) |
-| `make list-plugins` | List Claude Code plugins across sub-repos |
-| `make install-plugins` | Install plugins via Claude Code (see above) |
-| `make list-installed-plugins` | List plugins enabled in a repo |
-| `make uninstall-plugins` | Uninstall plugins from a repo |
+| `make list-plugins` | List the shared plugin catalog across sub-repos |
+| `make install-plugins` | Install/configure plugins for `AGENT=claude|copilot` |
+| `make list-installed-plugins` | List repo declarations, or global installs with `SCOPE=user` |
+| `make uninstall-plugins` | Uninstall plugins, or disable repo-scoped Copilot plugins |
+| `make test-plugins` | Run plugin installer regression tests without real installs |
 
 The only operation not behind `make` is the very first clone — `meta git clone <url>` — since there is no checkout to run `make` from yet (or use plain `git clone` then `make bootstrap`). See `docs/` for cross-repo documentation.

@@ -61,19 +61,26 @@ to this meta-repo's own **committed** `.claude/skills/` links on a fresh checkou
 (before `meta git update`), never to a fresh install. See `README.md` for the full
 command set and `make help` for the menu.
 
-## Using the plugins (Claude Code only)
+## Using the plugins (Claude Code and Copilot CLI)
 
-Some sub-repos are also **Claude Code plugins** (they have a top-level
-`.claude-plugin/`, possibly with their own marketplace). These install through
-Claude Code's plugin system, not symlinks: `make list-plugins` shows them,
-`make install-plugins` installs (needs the `claude` CLI; `TARGET=`, `SCOPE=`
-local/project/user, `SOURCE=` origin/local), `make list-installed-plugins` and
-`make uninstall-plugins` complete the set. Plugins install from their upstream
-repo by default (`SOURCE=origin`); repos without their own marketplace are served
-by a synthesized `meta-skills` marketplace generated (gitignored) at this repo's
-root. The two mechanisms coexist: a plugin repo's skills remain individually
-symlinkable via `make install-skills`, and installing the plugin is a separate,
-additional choice — don't treat one as replacing the other.
+Some sub-repos also ship **plugins** (a top-level `.claude-plugin/`, possibly
+with their own marketplace). `make list-plugins` shows the shared catalog.
+`make install-plugins`, `make list-installed-plugins`, and `make uninstall-plugins`
+accept `AGENT=claude|copilot` (default `claude`), `TARGET=`, and `SCOPE=`
+local/project/user (default `local`); installs also accept `SOURCE=origin|local`.
+Claude installs through its CLI. Copilot local/project operations configure
+repo-only auto-install in `.github/copilot/settings.local.json` or `settings.json`:
+start/restart Copilot in the trusted target repo to load them. Scoped uninstall
+disables in that repo without deleting the shared cache. Copilot `SCOPE=user`
+uses its global CLI; `TARGET` does not restrict it and is optional.
+
+Plugin sources default to upstream (`SOURCE=origin`). Repos without a marketplace
+use the synthesized `meta-skills` marketplace generated (gitignored) at this
+repo's root. Listings show repo declarations, including disabled entries;
+`SCOPE=user` lists global installs through the selected CLI. Claude-specific
+hooks/agents are not automatically translated for Copilot. Plugins and skill
+symlinks coexist; don't treat one as replacing the other. `make test-plugins`
+runs the installer regression tests without network or real plugin installs.
 
 ## Conventions `make help` can't show
 

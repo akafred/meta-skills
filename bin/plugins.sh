@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# List Claude Code plugins discovered across every sub-repo listed in .meta.
+# List the shared Claude Code / Copilot plugin catalog across sub-repos in .meta.
 #
 # A sub-repo is a plugin when it has a top-level .claude-plugin/ directory:
 #   marketplace.json  -> the repo ships its own marketplace; its plugins[]
@@ -100,7 +100,7 @@ case "$cmd" in
       done
     done
     if [[ "$plugin_count" -eq 0 ]]; then
-      echo "No Claude Code plugins found across sub-repos (looked for .claude-plugin/)." >&2
+      echo "No plugins found across sub-repos (looked for .claude-plugin/)." >&2
       exit 1
     fi
     market_count=$(echo "$markets" | wc -w | tr -d ' ')
