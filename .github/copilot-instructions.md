@@ -1,2 +1,2 @@
 > [!IMPORTANT]
-> Read [`CLAUDE.md`](../CLAUDE.md) first!
+> Read `CLAUDE.md` first!
