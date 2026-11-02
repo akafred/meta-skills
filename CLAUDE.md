@@ -48,7 +48,7 @@ The aggregated skills only become active after they are symlinked into a repo's
 `.claude/skills/`. Discover and install them with:
 
 ```bash
-make install-skills                          # interactive picker (into this meta-repo)
+make install-skills                          # prompts for target, then interactive picker
 make install-skills TARGET=~/code/app SKILLS=all
 # or the script directly for finer control:
 bin/install-skills.sh --target ~/code/app all

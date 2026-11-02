@@ -68,13 +68,13 @@ peek: ## Print a skill's frontmatter: make peek SKILL=<name-or-substring>
 	@test -n "$(SKILL)" || { echo "Usage: make peek SKILL=<name>"; exit 1; }
 	@bin/skills.sh peek "$(SKILL)"
 
-list-installed: ## List skills installed in a repo (TARGET=/path/to/repo; default this repo)
+list-installed: ## List skills installed in a repo (TARGET=/path/to/repo; prompts when omitted)
 	@bin/install-skills.sh --list $(if $(TARGET),--target $(TARGET))
 
-install-skills: ## Install skills (interactive; SKILLS="name..." TARGET=/path/to/repo)
+install-skills: ## Install skills (SKILLS="name..."|all, else interactive; TARGET=/path/to/repo, prompts when omitted)
 	@bin/install-skills.sh $(if $(TARGET),--target $(TARGET)) $(SKILLS)
 
-uninstall-skills: ## Uninstall skills (interactive; SKILLS="name..."|all TARGET=/path/to/repo)
+uninstall-skills: ## Uninstall skills (SKILLS="name..."|all, else interactive; TARGET=/path/to/repo, prompts when omitted)
 	@bin/install-skills.sh --uninstall $(if $(TARGET),--target $(TARGET)) $(SKILLS)
 
 list-plugins: ## List Claude Code plugins across sub-repos (with their marketplaces)

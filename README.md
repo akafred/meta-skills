@@ -60,11 +60,11 @@ Conventions: the folder is named `<owner>-<repo>` (e.g. `mattpocock/skills` → 
 
 First explore what's available — `make list` lists every skill (name, repo, description), `make search QUERY=<text>` searches names, descriptions, and bodies across all sub-repos with ranked, concise results (`LIMIT=all` for the full set, `SNIPPETS=0` for no body lines), `make show SKILL=<name>` pretty-prints a skill's `SKILL.md` (rendered with `glow`/`bat`/`mdcat` if installed, else plain), and `make peek SKILL=<name>` prints just a skill's frontmatter (`name`/`description`).
 
-`make install-skills` symlinks the skills you pick into a target repo, choosing skill folders for **cross-tool compatibility** (Claude Code, Copilot CLI, OpenCode, Codex). Pass `TARGET=<repo>` to install elsewhere; with no target it installs into this meta-repo itself. `SKILLS=` names one or more skills (or `all`); omit it for an interactive picker.
+`make install-skills` symlinks the skills you pick into a target repo, choosing skill folders for **cross-tool compatibility** (Claude Code, Copilot CLI, OpenCode, Codex). Pass `TARGET=<repo>` to say where; omit it and you are prompted for the path, offering this meta-repo as the default. `SKILLS=` names one or more skills (or `all`); omit it for an interactive picker.
 
 ```bash
-make install-skills                                  # interactive, into this meta-repo
-make install-skills SKILLS=meta-repo                 # named skill(s), into this meta-repo
+make install-skills                                  # prompts for target, then interactive picker
+make install-skills SKILLS=meta-repo                 # named skill(s), prompts for target
 make install-skills TARGET=~/code/app SKILLS=all     # everything, into another repo
 ```
 
@@ -80,14 +80,14 @@ Sub-repos must be cloned first (`make bootstrap` / `make update`). Links are **r
 
 ### Listing what's installed
 
-`make list-installed` shows the skills currently installed in a repo and where each link points — back into this meta-repo (with `(dangling)` if the sub-repo isn't materialized yet), or `(external)`/`(local dir)` for links `make install-skills` didn't create. Folder-level mirrors (e.g. `.agents/skills → .claude/skills`) are noted, not double-listed. Pass `TARGET=<repo>` to inspect another repo.
+`make list-installed` shows the skills currently installed in a repo and where each link points — back into this meta-repo (with `(dangling)` if the sub-repo isn't materialized yet), or `(external)`/`(local dir)` for links `make install-skills` didn't create. Folder-level mirrors (e.g. `.agents/skills → .claude/skills`) are noted, not double-listed. Pass `TARGET=<repo>` to inspect a specific repo, or omit it and answer the prompt.
 
 ### Uninstalling
 
 `make uninstall-skills` removes the selected skills' links from the target repo. It only removes symlinks that point back into this meta-repo (your own files and foreign symlinks are left untouched), then cleans up: emptied skill dirs are removed and any now-dangling folder-level symlinks (e.g. `.agents/skills → .claude/skills`) are dropped.
 
 ```bash
-make uninstall-skills SKILLS=meta-repo               # remove one skill, from this meta-repo
+make uninstall-skills SKILLS=meta-repo               # remove one skill, prompts for target
 make uninstall-skills TARGET=~/code/app SKILLS=all   # remove everything, from another repo
 ```
 

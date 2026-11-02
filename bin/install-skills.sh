@@ -13,9 +13,9 @@ set -euo pipefail
 # Usage:
 #   ./install-skills.sh [--target DIR] [--list | --uninstall] [SKILL...]
 #
-#   --target DIR, -t DIR   Repo to install into / list / uninstall from
-#                          (default: this meta-repo). Point it at the repo you
-#                          want skills installed into.
+#   --target DIR, -t DIR   Repo to install into / list / uninstall from. Omit it
+#                          and you are prompted for the path, with this meta-repo
+#                          offered as the default.
 #   --list, -l             List skills already installed in the target, and where
 #                          each link points (no SKILL args needed).
 #   --uninstall, -u        Remove the selected skills' links from the target
@@ -27,21 +27,22 @@ set -euo pipefail
 #                          pick one with '<repo>/<name>' or a path suffix.
 #
 # Examples:
-#   ./install-skills.sh                              # interactive, into this meta-repo
-#   ./install-skills.sh meta-repo                    # named, into this meta-repo
+#   ./install-skills.sh                              # prompts for target and skill
+#   ./install-skills.sh meta-repo                    # prompts for target
 #   ./install-skills.sh --target ~/code/app all      # everything, into ~/code/app
 #   ./install-skills.sh -t ~/code/app code-review    # one skill, into ~/code/app
-#   ./install-skills.sh --list                       # what's installed in this meta-repo
+#   ./install-skills.sh --list                       # prompts for target
 #   ./install-skills.sh --list -t ~/code/app         # what's installed in ~/code/app
 #   ./install-skills.sh -u -t ~/code/app code-review # uninstall one skill
-#   ./install-skills.sh --uninstall all              # uninstall all, from this meta-repo
+#   ./install-skills.sh --uninstall all              # uninstall all, prompts for target
 #
 # Source of truth is .meta; sub-repos must already be cloned
 # (e.g. via `meta git clone` / `meta git update`).
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 meta_file="$repo_root/.meta"
-project_dir="$repo_root"
+project_dir=""
+target_explicit=0
 
 # Skill name comes from the SKILL.md 'name:' frontmatter, falling back to the
 # containing directory's basename (matches skills.sh). This lets a skill whose
@@ -57,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     -t|--target)
       [[ $# -ge 2 ]] || { echo "$1 requires a directory argument" >&2; exit 1; }
       project_dir="$2"
+      target_explicit=1
       shift 2
       ;;
     -u|--uninstall)
@@ -81,6 +83,10 @@ done
 if [[ ! -f "$meta_file" ]]; then
   echo "No .meta file at $meta_file (run this from a meta-repo root)" >&2
   exit 1
+fi
+
+if [[ "$target_explicit" -eq 0 ]]; then
+  project_dir="$("$repo_root/bin/select-target.sh" "$repo_root")"
 fi
 if [[ ! -d "$project_dir" ]]; then
   echo "Target directory does not exist: $project_dir" >&2
