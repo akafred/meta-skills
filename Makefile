@@ -27,6 +27,7 @@ add: ## Add a sub-repo: FOLDER=<owner>-<repo> URL=https://github.com/<owner>/<re
 	  [ "$$n" -gt 0 ] || echo "⚠ no SKILL.md found — check the repo's layout, then 'make list'."
 	@if [ -f "$(FOLDER)/.claude-plugin/marketplace.json" ]; then echo "ℹ ships a plugin marketplace — see 'make list-plugins'"; \
 	  elif [ -f "$(FOLDER)/.claude-plugin/plugin.json" ]; then echo "ℹ contains a plugin — see 'make list-plugins'"; fi
+	@n=$$(node bin/mcp-catalog.cjs count "$(FOLDER)"); [ "$$n" -eq 0 ] || echo "ℹ contains $$n MCP definition(s) — see 'make list-mcps'"
 	@make snyk
 
 status: ## Git status across all repos
@@ -91,3 +92,22 @@ uninstall-plugins: ## Uninstall/disable plugins (AGENT=claude|copilot, default c
 
 test-plugins: ## Run plugin installer regression tests (no network or real installs)
 	@node --test tests/install-plugins.test.cjs
+
+list-mcps: ## List MCP server definitions across sub-repos (any mcp.json / .mcp.json; private repos marked)
+	@bin/mcp-catalog.cjs list
+
+search-mcps: ## Search MCP definitions by name, description, URL/command, env var: make search-mcps QUERY=<text> [LIMIT=10]
+	@test -n "$(QUERY)" || { echo "Usage: make search-mcps QUERY=<text> [LIMIT=10]"; exit 1; }
+	@LIMIT="$(LIMIT)" bin/mcp-catalog.cjs search "$(QUERY)"
+
+install-mcps: ## Install MCP servers (AGENT=claude|copilot, default claude; MCPS="name..."|all, else interactive; TARGET=/path prompts when omitted; SCOPE=local|project|user, default local; Copilot needs project|user)
+	@bin/install-mcps.sh $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)") $(MCPS)
+
+list-installed-mcps: ## List installed MCP servers (AGENT=claude|copilot, default claude; TARGET=/path prompts when omitted; SCOPE= limits to one scope)
+	@bin/install-mcps.sh --list $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)")
+
+uninstall-mcps: ## Uninstall MCP servers (AGENT=claude|copilot, default claude; MCPS="name..."|all, else interactive; TARGET=/path prompts when omitted; SCOPE=local|project|user, default local)
+	@bin/install-mcps.sh --uninstall $(if $(AGENT),--agent "$(AGENT)") $(if $(TARGET),--target "$(TARGET)") $(if $(SCOPE),--scope "$(SCOPE)") $(MCPS)
+
+test-mcps: ## Run MCP installer regression tests (no network or real installs)
+	@node --test tests/install-mcps.test.cjs

@@ -82,6 +82,20 @@ hooks/agents are not automatically translated for Copilot. Plugins and skill
 symlinks coexist; don't treat one as replacing the other. `make test-plugins`
 runs the installer regression tests without network or real plugin installs.
 
+## Using MCP servers (Claude Code and Copilot CLI)
+
+Any sub-repo can carry MCP definitions: any `mcp.json` / `.mcp.json` holding
+`{"mcpServers": {...}}` or a bare server map. No repo is special-cased; visibility
+comes from the owning repo (private if listed in the `# Private sub-repos` block of
+`.gitignore`). `make list-mcps` / `make search-mcps QUERY=` show the catalog.
+`make install-mcps`, `make list-installed-mcps`, and `make uninstall-mcps` accept
+`AGENT=claude|copilot`, `MCPS=`, `TARGET=`, `SCOPE=local|project|user` (default
+`local`, which Copilot does not support). Project scope writes the target's
+`.mcp.json`, which both agents read. Entries are copied, not linked: re-install
+after a definition changes. `${VAR}` placeholders are written verbatim and
+secrets are never handled. Private-repo definitions and checkout paths at project
+scope produce warnings, not refusals. `make test-mcps` runs the regression tests.
+
 ## Conventions `make help` can't show
 
 - **Adding a repo** (`make add`): name the folder `<owner>-<repo>` (e.g.

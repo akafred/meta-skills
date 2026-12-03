@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 
 # No mapfile: macOS ships bash 3.2. Also guard empty-array expansion under set -u.
 private=()
-while IFS= read -r line; do private+=("$line"); done < <(awk '/^# Private sub-repos/ { p = 1; next } /^$/ { p = 0 } p && /^\// { gsub("/", ""); print }' .gitignore)
+while IFS= read -r line; do private+=("$line"); done < <(bin/private-repos.sh)
 
 is_private() {
   local repo

@@ -136,6 +136,48 @@ Claude installs content through its CLI into `~/.claude/plugins/`. Copilot local
 
 `make list-installed-plugins` lists declarations in both project and local settings, including disabled entries, not live runtime state. Use `SCOPE=user` to list global installations through the selected CLI. Copilot local/project uninstall writes `false` to that scope's `enabledPlugins` to override inherited enablement; it keeps marketplace settings and shared caches, so other repos are unaffected. `SCOPE=user` uninstall removes the global installation.
 
+## Install MCP servers (Claude Code and Copilot CLI)
+
+Any sub-repo can carry **MCP server definitions**: every file named `mcp.json` or `.mcp.json` (outside `.git` and `node_modules`) whose content is either `{"mcpServers": {...}}` or a bare map of server entries. No repo is special: the catalog includes upstream files such as `cursor-plugins/third_party/*/mcp.json` alongside your own. A definition is named after its directory (or its sub-repo, for a file at the repo root) and installs all of its servers. MCP servers are a standalone kind; servers that plugins bundle are still the plugin installer's business.
+
+```bash
+make list-mcps                                        # catalog, grouped by repo
+make search-mcps QUERY=github                         # by name, description, URL/command, env var
+make install-mcps MCPS=github TARGET=~/code/app       # Claude, local scope (default)
+make install-mcps MCPS="github readwiseio-readwise-skills" TARGET=~/code/app SCOPE=project  # shared .mcp.json, both agents
+make install-mcps AGENT=copilot SCOPE=user MCPS=github  # global, no target needed
+make list-installed-mcps TARGET=~/code/app            # every scope, without starting servers
+make uninstall-mcps MCPS=github TARGET=~/code/app
+```
+
+Recommended layout for definitions you write (a convention, not a requirement):
+
+```json
+// <sub-repo>/mcps/mural/mcp.json
+{
+  "description": "Mural canvas",
+  "auth": "oauth",
+  "mcpServers": { "mural": { "type": "http", "url": "https://mcp-canvas.mural.co/mcp" } }
+}
+```
+
+`description` and `auth` (`oauth`, `token`, `network`, `none`) are catalog metadata and are never copied into a client config. Required environment variables, transport, and runtime prerequisites are derived from the server entries. `${MCP_DEF_DIR}` in an entry is replaced at install time with the definition's absolute directory, for stdio servers that run code from the checkout (building that code is up to you).
+
+| Scope | Claude Code | Copilot CLI |
+| --- | --- | --- |
+| `local` (default) | `claude mcp add-json -s local` (stored per directory in `~/.claude.json`) | not supported: use `project` or `user` |
+| `project` | `<target>/.mcp.json`, committed | the same `<target>/.mcp.json` |
+| `user` | `claude mcp add-json -s user` | `~/.copilot/mcp-config.json` (honours `COPILOT_HOME`) |
+
+Rules the installer follows:
+
+- **Secrets:** `${VAR}` placeholders are written verbatim; values come from your environment. Install reports variables that are unset in the current shell; the installer never reads or stores a value.
+- **Copies, not links:** entries are copied. After a definition changes upstream, re-run `make install-mcps`; nothing tracks drift.
+- **Project-scope warnings (non-blocking):** installing a definition from a repo in the `# Private sub-repos` block of `.gitignore` warns that a confidential definition is about to be committed. A substituted absolute path, or an `npx`/`uvx` package without a version pin, also warns.
+- **Merging:** `.mcp.json` and the Copilot file accept JSONC and keep unrelated entries and keys, but are rewritten as formatted JSON. A symlinked config file is refused rather than replaced.
+- **Approval:** Claude Code lists `.mcp.json` servers as pending until approved in a session; Copilot CLI loads them only from trusted folders.
+- **Ignored keys:** keys that neither client reads (Cursor's `auth`, `placement`) are kept, and `make list-mcps` flags them.
+
 ## Common operations
 
 `make help` lists everything; the central operations all have targets:
