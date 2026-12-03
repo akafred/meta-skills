@@ -8,11 +8,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-mapfile -t private < <(awk '/^# Private sub-repos/ { p = 1; next } /^$/ { p = 0 } p && /^\// { gsub("/", ""); print }' .gitignore)
+# No mapfile: macOS ships bash 3.2. Also guard empty-array expansion under set -u.
+private=()
+while IFS= read -r line; do private+=("$line"); done < <(awk '/^# Private sub-repos/ { p = 1; next } /^$/ { p = 0 } p && /^\// { gsub("/", ""); print }' .gitignore)
 
 is_private() {
   local repo
-  for repo in "${private[@]}"; do [[ $1 == "$repo" ]] && return 0; done
+  for repo in ${private[@]+"${private[@]}"}; do [[ $1 == "$repo" ]] && return 0; done
   return 1
 }
 
@@ -31,6 +33,7 @@ for repo in */; do
   done < <(find "$repo" \( -name .git -o -name node_modules \) -prune -o -name SKILL.md -print)
 done
 
-mapfile -t dirs < <(printf '%s\n' "${dirs[@]}" | sort -u)
-echo "→ scanning ${#dirs[@]} skill directories in public sub-repos"
-exec uvx snyk-agent-scan@latest "${dirs[@]}"
+unique=()
+while IFS= read -r d; do [[ -n $d ]] && unique+=("$d"); done < <(printf '%s\n' ${dirs[@]+"${dirs[@]}"} | sort -u)
+echo "→ scanning ${#unique[@]} skill directories in public sub-repos"
+exec uvx snyk-agent-scan@latest "${unique[@]}"

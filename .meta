@@ -11,6 +11,7 @@
     "anthropics-defending-code-reference-harness": "https://github.com/anthropics/defending-code-reference-harness.git",
     "DietrichGebert-ponytail": "https://github.com/DietrichGebert/ponytail.git",
     "wakatime-claude-code-wakatime": "https://github.com/wakatime/claude-code-wakatime.git",
-    "readwiseio-readwise-skills": "https://github.com/readwiseio/readwise-skills.git"
+    "readwiseio-readwise-skills": "https://github.com/readwiseio/readwise-skills.git",
+    "cursor-plugins": "https://github.com/cursor/plugins.git"
   }
 }
