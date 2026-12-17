@@ -214,8 +214,11 @@ if [[ ${#names[@]} -eq 0 ]]; then
   exit 1
 fi
 
-# Resolve the selection into indices.
+# Resolve the selection into indices. When uninstalling, a name missing from the
+# catalog (e.g. a skill renamed or removed upstream) is kept as an orphan so its
+# dangling link can still be removed.
 chosen_idx=()
+orphan_names=()
 resolve_name() {
   local item="$1" match=-1 i
   for i in "${!names[@]}"; do
@@ -230,6 +233,10 @@ if [[ ${#selection_args[@]} -gt 0 ]]; then
   else
     for arg in "${selection_args[@]}"; do
       idx="$(resolve_name "$arg")"
+      if [[ "$idx" -lt 0 && "$mode" == "uninstall" ]]; then
+        orphan_names+=("$arg")
+        continue
+      fi
       if [[ "$idx" -lt 0 ]]; then
         echo "No skill named '$arg' found across sub-repos." >&2
         exit 1
@@ -265,6 +272,10 @@ else
         chosen_idx+=("$index")
       else
         idx="$(resolve_name "$item")"
+        if [[ "$idx" -lt 0 && "$mode" == "uninstall" ]]; then
+          orphan_names+=("$item")
+          continue
+        fi
         if [[ "$idx" -lt 0 ]]; then
           echo "No skill named '$item' found." >&2
           exit 1
@@ -275,15 +286,17 @@ else
   fi
 fi
 
-if [[ ${#chosen_idx[@]} -eq 0 ]]; then
+if [[ ${#chosen_idx[@]} -eq 0 && ${#orphan_names[@]} -eq 0 ]]; then
   echo "No skills selected."
   exit 0
 fi
 
 if [[ "$mode" == "uninstall" ]]; then
   removed_any=0
-  for index in "${chosen_idx[@]}"; do
-    name="${names[$index]}"
+  uninstall_names=()
+  for index in ${chosen_idx[@]+"${chosen_idx[@]}"}; do uninstall_names+=("${names[$index]}"); done
+  for name in ${orphan_names[@]+"${orphan_names[@]}"}; do uninstall_names+=("$name"); done
+  for name in "${uninstall_names[@]}"; do
     found=0
     for d in "${detect_dirs[@]}"; do
       dir_path="$project_dir/$d"
