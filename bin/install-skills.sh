@@ -21,7 +21,10 @@ set -euo pipefail
 #   --uninstall, -u        Remove the selected skills' links from the target
 #                          (and clean up emptied skill dirs / stale dir links).
 #   SKILL...               Skill name(s) to install, or 'all'. Omit for an
-#                          interactive picker.
+#                          interactive picker. If several skills share a name,
+#                          you are asked which one (interactive) or the script
+#                          lists the candidates and fails (non-interactive);
+#                          pick one with '<repo>/<name>' or a path suffix.
 #
 # Examples:
 #   ./install-skills.sh                              # interactive, into this meta-repo
@@ -219,29 +222,69 @@ fi
 # dangling link can still be removed.
 chosen_idx=()
 orphan_names=()
-resolve_name() {
-  local item="$1" match=-1 i
+
+# Sets RESOLVED to the catalog index for $1, or -1 if unknown. $1 is a skill name,
+# or a path suffix such as '<repo>/<name>' or 'engineering/<name>' to pick between
+# skills that share a name. An ambiguous name is asked about when interactive;
+# otherwise the candidates are listed and the script fails. Uninstall only needs
+# the name, so it takes the first match.
+RESOLVED=-1
+resolve_one() {
+  local item="$1" i rel n choice matches=()
   for i in "${!names[@]}"; do
-    [[ "${names[$i]}" == "$item" ]] && match="$i"
+    rel="${sources[$i]#"$repo_root"/}"
+    if [[ "${names[$i]}" == "$item" || "$rel" == "$item" || "$rel" == */"$item" \
+          || ( "$item" == */* && "$rel" == "${item%%/*}"/*/"${item#*/}" ) ]]; then
+      matches+=("$i")
+    fi
   done
-  echo "$match"
+  if [[ ${#matches[@]} -eq 0 ]]; then RESOLVED=-1; return; fi
+  if [[ ${#matches[@]} -eq 1 || "$mode" == "uninstall" ]]; then RESOLVED="${matches[0]}"; return; fi
+
+  if [[ ! -t 0 ]]; then
+    echo "Ambiguous skill '$item': ${#matches[@]} candidates:" >&2
+    for i in "${matches[@]}"; do echo "  ${sources[$i]#"$repo_root"/}" >&2; done
+    echo "Re-run with a '<repo>/<name>' selector (or a longer path suffix) to pick one." >&2
+    exit 1
+  fi
+  echo "Several skills are named '$item'; pick one:" >&2
+  n=1
+  for i in "${matches[@]}"; do printf '  %d) %s\n' "$n" "${sources[$i]#"$repo_root"/}" >&2; n=$((n + 1)); done
+  while true; do
+    read -r -p "Choice [1-${#matches[@]}]: " choice || exit 1
+    if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice >= 1 && choice <= ${#matches[@]} )); then
+      RESOLVED="${matches[$((choice - 1))]}"
+      return
+    fi
+  done
+}
+
+# Select every skill once per name, resolving shared names like any other selection.
+choose_all() {
+  local i seen=$'\n'
+  for i in "${!names[@]}"; do
+    [[ "$seen" == *$'\n'"${names[$i]}"$'\n'* ]] && continue
+    seen+="${names[$i]}"$'\n'
+    resolve_one "${names[$i]}"
+    chosen_idx+=("$RESOLVED")
+  done
 }
 
 if [[ ${#selection_args[@]} -gt 0 ]]; then
   if [[ "${selection_args[0]}" == "all" ]]; then
-    for i in "${!names[@]}"; do chosen_idx+=("$i"); done
+    choose_all
   else
     for arg in "${selection_args[@]}"; do
-      idx="$(resolve_name "$arg")"
-      if [[ "$idx" -lt 0 && "$mode" == "uninstall" ]]; then
+      resolve_one "$arg"
+      if [[ "$RESOLVED" -lt 0 && "$mode" == "uninstall" ]]; then
         orphan_names+=("$arg")
         continue
       fi
-      if [[ "$idx" -lt 0 ]]; then
+      if [[ "$RESOLVED" -lt 0 ]]; then
         echo "No skill named '$arg' found across sub-repos." >&2
         exit 1
       fi
-      chosen_idx+=("$idx")
+      chosen_idx+=("$RESOLVED")
     done
   fi
 else
@@ -260,7 +303,7 @@ else
   echo "Enter numbers separated by spaces, skill names, or 'all':"
   read -r selection
   if [[ "$selection" == "all" ]]; then
-    for i in "${!names[@]}"; do chosen_idx+=("$i"); done
+    choose_all
   else
     for item in $selection; do
       if [[ "$item" =~ ^[0-9]+$ ]]; then
@@ -271,16 +314,16 @@ else
         fi
         chosen_idx+=("$index")
       else
-        idx="$(resolve_name "$item")"
-        if [[ "$idx" -lt 0 && "$mode" == "uninstall" ]]; then
+        resolve_one "$item"
+        if [[ "$RESOLVED" -lt 0 && "$mode" == "uninstall" ]]; then
           orphan_names+=("$item")
           continue
         fi
-        if [[ "$idx" -lt 0 ]]; then
+        if [[ "$RESOLVED" -lt 0 ]]; then
           echo "No skill named '$item' found." >&2
           exit 1
         fi
-        chosen_idx+=("$idx")
+        chosen_idx+=("$RESOLVED")
       fi
     done
   fi
